@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Chuyển Ảnh sang PDF</title>
+
+  <!-- ===== PWA META TAGS ===== -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#185FA5">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ảnh → PDF">
+  <link rel="apple-touch-icon" sizes="152x152" href="icons/icon-152.png">
+  <link rel="apple-touch-icon" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="512x512" href="icons/icon-512.png">
+  <meta name="description" content="Chuyển ảnh JPG, PNG, WEBP thành PDF. Miễn phí, offline.">
+
+  <!-- ===== THƯ VIỆN ===== -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+
+  <style>
+    /* ===== RESET & BASE ===== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    :root {
+      --blue:    #185FA5;
+      --blue-lt: #E6F1FB;
+      --blue-dk: #0C447C;
+      --gray:    #5F5E5A;
+      --gray-lt: #F1EFE8;
+      --border:  #D3D1C7;
+      --text:    #2C2C2A;
+      --muted:   #888780;
+      --bg:      #F7F6F3;
+      --white:   #FFFFFF;
+      --red:     #A32D2D;
+      --red-lt:  #FCEBEB;
+      --radius:  14px;
+      --radius-sm: 8px;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      font-size: 15px;
+      line-height: 1.5;
+      overscroll-behavior: none;
+    }
+
+    /* ===== LAYOUT ===== */
+    #app {
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+      max-width: 540px;
+      margin: 0 auto;
+    }
+
+    header {
+      background: var(--white);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 18px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .header-icon {
+      width: 34px; height: 34px;
+      background: var(--blue);
+      border-radius: 9px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .header-icon svg { width: 18px; height: 18px; }
+    header h1 { font-size: 16px; font-weight: 600; color: var(--text); flex: 1; }
+    header p  { font-size: 12px; color: var(--muted); }
+
+    main { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+
+    /* ===== UPLOAD ZONE ===== */
+    #drop-zone {
+      background: var(--white);
+      border: 1.5px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 28px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      user-select: none;
+    }
+    #drop-zone.over { border-color: var(--blue); background: var(--blue-lt); }
+    #drop-zone .dz-circle {
+      width: 56px; height: 56px;
+      background: var(--blue-lt);
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      margin: 0 auto 12px;
+    }
+    #drop-zone .dz-circle svg { width: 26px; height: 26px; color: var(--blue); }
+    #drop-zone h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+    #drop-zone p  { font-size: 13px; color: var(--muted); }
+
+    /* ===== PREVIEW GRID ===== */
+    #preview-section { display: none; }
+    #preview-section.show { display: block; }
+    .section-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .section-title { font-size: 13px; font-weight: 600; color: var(--gray); text-transform: uppercase; letter-spacing: .5px; }
+    .btn-text { background: none; border: none; font-size: 13px; color: var(--red); cursor: pointer; padding: 4px 0; font-family: inherit; }
+
+    #preview-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .img-card {
+      position: relative;
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      aspect-ratio: 3/4;
+      background: var(--gray-lt);
+      cursor: grab;
+      border: 1px solid var(--border);
+    }
+    .img-card:active { cursor: grabbing; }
+    .img-card img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+    .img-card .badge {
+      position: absolute; top: 5px; left: 5px;
+      background: rgba(0,0,0,.6); color: #fff;
+      font-size: 11px; font-weight: 600;
+      padding: 2px 6px; border-radius: 10px;
+      pointer-events: none;
+    }
+    .img-card .del {
+      position: absolute; top: 5px; right: 5px;
+      background: rgba(0,0,0,.55); border: none; color: #fff;
+      width: 24px; height: 24px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 14px;
+      opacity: 0; transition: opacity .15s;
+      padding: 0; line-height: 1;
+    }
+    .img-card:hover .del, .img-card:focus-within .del { opacity: 1; }
+    .img-card .fname {
+      position: absolute; bottom: 0; left: 0; right: 0;
+      background: rgba(0,0,0,.5); color: #fff;
+      font-size: 10px; padding: 3px 5px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      pointer-events: none;
+    }
+    .sortable-ghost { opacity: .25; }
+
+    /* ===== SETTINGS ===== */
+    #settings-section { display: none; }
+    #settings-section.show { display: block; }
+    .settings-card {
+      background: var(--white);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .setting-row {
+      display: flex; align-items: center;
+      justify-content: space-between;
+      padding: 13px 16px;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+    }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-label { font-size: 14px; color: var(--text); }
+    .setting-row select {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      padding: 6px 10px;
+      font-family: inherit;
+      min-width: 110px;
+      text-align: right;
+      cursor: pointer;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    /* ===== BOTTOM ACTIONS ===== */
+    #bottom {
+      margin-top: auto;
+      padding: 16px;
+      padding-bottom: calc(16px + var(--safe-bottom));
+      background: var(--white);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      position: sticky;
+      bottom: 0;
+    }
+    #btn-convert {
+      width: 100%;
+      background: var(--blue);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 15px;
+      font-size: 15px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      transition: background .15s, transform .1s;
+      letter-spacing: .1px;
+    }
+    #btn-convert:active { transform: scale(.98); background: var(--blue-dk); }
+    #btn-convert:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; transform: none; }
+
+    #btn-add-more {
+      width: 100%;
+      background: var(--white);
+      color: var(--blue);
+      border: 1.5px solid var(--blue);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      font-size: 14px;
+      font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      display: none; align-items: center; justify-content: center; gap: 6px;
+      transition: background .15s;
+    }
+    #btn-add-more.show { display: flex; }
+    #btn-add-more:active { background: var(--blue-lt); }
+
+    /* ===== PROGRESS ===== */
+    #progress-wrap {
+      height: 3px; background: var(--border);
+      border-radius: 3px; overflow: hidden;
+      display: none; margin: 0 -16px;
+    }
+    #progress-wrap.show { display: block; }
+    #progress-bar {
+      height: 100%; background: var(--blue);
+      width: 0%; transition: width .3s;
+      border-radius: 3px;
+    }
+
+    /* ===== STATUS ===== */
+    #status {
+      font-size: 12px; color: var(--muted);
+      text-align: center; min-height: 16px;
+    }
+    #status.success { color: #3B6D11; }
+    #status.error   { color: var(--red); }
+
+    /* ===== EMPTY STATE ===== */
+    #empty { display: block; }
+    #empty.hide { display: none; }
+
+    /* ===== TOAST ===== */
+    #toast {
+      position: fixed; bottom: calc(80px + var(--safe-bottom)); left: 50%; transform: translateX(-50%) translateY(20px);
+      background: #2C2C2A; color: #fff;
+      font-size: 13px; padding: 10px 18px;
+      border-radius: 30px; white-space: nowrap;
+      opacity: 0; transition: opacity .25s, transform .25s;
+      z-index: 100; pointer-events: none;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* ===== SPINNER ===== */
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .spin { animation: spin .85s linear infinite; display: inline-block; }
+
+    /* ===== UPDATE BANNER ===== */
+    #update-banner {
+      display: none;
+      background: var(--blue); color: #fff;
+      text-align: center; font-size: 13px;
+      padding: 10px 16px; cursor: pointer;
+    }
+    #update-banner.show { display: block; }
+  </style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- HEADER -->
+  <header>
+    <div class="header-icon">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="9" y1="13" x2="15" y2="13"/>
+        <line x1="9" y1="17" x2="15" y2="17"/>
+      </svg>
+    </div>
+    <div>
+      <h1>Chuyển Ảnh sang PDF</h1>
+      <p>Miễn phí · Offline · Không giới hạn</p>
+    </div>
+  </header>
+
+  <!-- UPDATE BANNER -->
+  <div id="update-banner" onclick="applyUpdate()">
+    ↑ Có phiên bản mới — Nhấn để cập nhật
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <main>
+
+    <!-- UPLOAD ZONE -->
+    <div id="drop-zone" id="drop-zone">
+      <input type="file" id="file-input" accept="image/*" multiple style="display:none">
+      <div class="dz-circle">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/>
+          <polyline points="21 15 16 10 5 21"/>
+        </svg>
+      </div>
+      <h2>Chọn ảnh để chuyển sang PDF</h2>
+      <p>Nhấn hoặc kéo thả ảnh vào đây<br>JPG · PNG · WEBP · GIF</p>
+    </div>
+
+    <!-- PREVIEW -->
+    <div id="preview-section">
+      <div class="section-header">
+        <span class="section-title" id="preview-count">0 ảnh</span>
+        <button class="btn-text" onclick="clearAll()">Xóa tất cả</button>
+      </div>
+      <div id="preview-grid"></div>
+    </div>
+
+    <!-- SETTINGS -->
+    <div id="settings-section">
+      <div class="section-header">
+        <span class="section-title">Cài đặt PDF</span>
+      </div>
+      <div class="settings-card">
+        <div class="setting-row">
+          <span class="setting-label">Khổ giấy</span>
+          <select id="sel-size">
+            <option value="a4">A4</option>
+            <option value="a3">A3</option>
+            <option value="letter">Letter</option>
+            <option value="a5">A5</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">Chiều trang</span>
+          <select id="sel-orient">
+            <option value="portrait">Dọc</option>
+            <option value="landscape">Ngang</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">Chế độ ảnh</span>
+          <select id="sel-fit">
+            <option value="fit">Vừa trang</option>
+            <option value="fill">Lấp đầy</option>
+            <option value="stretch">Kéo dãn</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">Lề trang</span>
+          <select id="sel-margin">
+            <option value="0">Không có lề</option>
+            <option value="5" selected>5 mm</option>
+            <option value="10">10 mm</option>
+            <option value="15">15 mm</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <span class="setting-label">Chất lượng</span>
+          <select id="sel-quality">
+            <option value="FAST">Nhanh (nhỏ hơn)</option>
+            <option value="MEDIUM" selected>Cao</option>
+            <option value="SLOW">Tối đa</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- BOTTOM BAR -->
+  <div id="bottom">
+    <div id="status"></div>
+    <div id="progress-wrap"><div id="progress-bar"></div></div>
+    <button id="btn-convert" disabled onclick="convertToPDF()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 18 15 15"/>
+      </svg>
+      Tạo PDF &amp; Tải xuống
+    </button>
+    <button id="btn-add-more" onclick="document.getElementById('file-input').click()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>
+      </svg>
+      Thêm ảnh
+    </button>
+  </div>
+
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<!-- ===== JAVASCRIPT ===== -->
+<script>
+/* ---- STATE ---- */
+var images = [];
+var sortableInst = null;
+var newWorker = null;
+
+/* ---- DOM ---- */
+var grid         = document.getElementById('preview-grid');
+var btnConvert   = document.getElementById('btn-convert');
+var btnAddMore   = document.getElementById('btn-add-more');
+var statusEl     = document.getElementById('status');
+var dropZone     = document.getElementById('drop-zone');
+var fileInput    = document.getElementById('file-input');
+var progressWrap = document.getElementById('progress-wrap');
+var progressBar  = document.getElementById('progress-bar');
+var previewSec   = document.getElementById('preview-section');
+var settingsSec  = document.getElementById('settings-section');
+var previewCount = document.getElementById('preview-count');
+var updateBanner = document.getElementById('update-banner');
+
+/* ---- UTILS ---- */
+function readFile(file) {
+  return new Promise(function(resolve) {
+    var r = new FileReader();
+    r.onload = function(e) {
+      resolve({
+        name: file.name,
+        dataUrl: e.target.result,
+        id: Math.random().toString(36).slice(2)
+      });
+    };
+    r.readAsDataURL(file);
+  });
+}
+
+function showToast(msg, duration) {
+  var t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(function() { t.classList.remove('show'); }, duration || 2200);
+}
+
+function setStatus(msg, type) {
+  statusEl.textContent = msg;
+  statusEl.className = type || '';
+}
+
+/* ---- UPLOAD ---- */
+async function addFiles(files) {
+  var filtered = Array.from(files).filter(function(f) { return f.type.startsWith('image/'); });
+  if (!filtered.length) { showToast('Chỉ hỗ trợ file ảnh!'); return; }
+  setStatus('Đang tải ảnh...');
+  var loaded = await Promise.all(filtered.map(readFile));
+  images = images.concat(loaded);
+  render();
+  showToast('Đã thêm ' + filtered.length + ' ảnh');
+}
+
+/* ---- RENDER ---- */
+function render() {
+  if (sortableInst) { sortableInst.destroy(); sortableInst = null; }
+  grid.innerHTML = '';
+
+  images.forEach(function(img, i) {
+    var card = document.createElement('div');
+    card.className = 'img-card';
+    card.innerHTML =
+      '<img src="' + img.dataUrl + '" alt="Ảnh ' + (i+1) + '" loading="lazy">' +
+      '<span class="badge">' + (i+1) + '</span>' +
+      '<button class="del" aria-label="Xóa ảnh ' + (i+1) + '">✕</button>' +
+      '<span class="fname">' + img.name + '</span>';
+
+    card.querySelector('.del').addEventListener('click', function(e) {
+      e.stopPropagation();
+      images.splice(i, 1);
+      render();
+    });
+    grid.appendChild(card);
+  });
+
+  var hasImages = images.length > 0;
+
+  if (hasImages && typeof Sortable !== 'undefined') {
+    sortableInst = Sortable.create(grid, {
+      animation: 140,
+      ghostClass: 'sortable-ghost',
+      onEnd: function(evt) {
+        var moved = images.splice(evt.oldIndex, 1)[0];
+        images.splice(evt.newIndex, 0, moved);
+        render();
+      }
+    });
+  }
+
+  previewSec.classList.toggle('show', hasImages);
+  settingsSec.classList.toggle('show', hasImages);
+  btnConvert.disabled = !hasImages;
+  btnAddMore.classList.toggle('show', hasImages);
+  dropZone.style.display = hasImages ? 'none' : '';
+
+  if (hasImages) {
+    previewCount.textContent = images.length + ' ảnh · Kéo để đổi thứ tự';
+    setStatus('');
+  } else {
+    setStatus('');
+  }
+}
+
+function clearAll() {
+  images = [];
+  render();
+  showToast('Đã xóa tất cả');
+}
+
+/* ---- CONVERT ---- */
+async function convertToPDF() {
+  if (!images.length || !window.jspdf) return;
+
+  btnConvert.disabled = true;
+  btnConvert.innerHTML =
+    '<span class="spin" style="display:inline-block;width:18px;height:18px;">' +
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.5"/></svg>' +
+    '</span> Đang tạo PDF...';
+
+  progressWrap.classList.add('show');
+  progressBar.style.width = '5%';
+
+  await new Promise(function(r) { setTimeout(r, 30); });
+
+  try {
+    var jsPDF  = window.jspdf.jsPDF;
+    var fmt    = document.getElementById('sel-size').value;
+    var orient = document.getElementById('sel-orient').value;
+    var fitMode = document.getElementById('sel-fit').value;
+    var margin  = parseInt(document.getElementById('sel-margin').value);
+    var quality = document.getElementById('sel-quality').value;
+
+    var doc = new jsPDF({ orientation: orient, unit: 'mm', format: fmt });
+
+    for (var i = 0; i < images.length; i++) {
+      setStatus('Đang xử lý ' + (i + 1) + '/' + images.length + '...');
+      progressBar.style.width = Math.round(10 + (i / images.length) * 82) + '%';
+      await new Promise(function(r) { setTimeout(r, 8); });
+
+      if (i > 0) doc.addPage(fmt, orient);
+
+      var pW = doc.internal.pageSize.getWidth();
+      var pH = doc.internal.pageSize.getHeight();
+      var aW = pW - margin * 2;
+      var aH = pH - margin * 2;
+
+      var imgEl = new Image();
+      await new Promise(function(res) { imgEl.onload = res; imgEl.src = images[i].dataUrl; });
+
+      var drawW, drawH, x, y, r;
+
+      if (fitMode === 'stretch') {
+        drawW = aW; drawH = aH; x = margin; y = margin;
+      } else if (fitMode === 'fill') {
+        r = Math.max(aW / imgEl.naturalWidth, aH / imgEl.naturalHeight);
+        drawW = imgEl.naturalWidth * r; drawH = imgEl.naturalHeight * r;
+        x = margin + (aW - drawW) / 2; y = margin + (aH - drawH) / 2;
+      } else {
+        r = Math.min(aW / imgEl.naturalWidth, aH / imgEl.naturalHeight);
+        drawW = imgEl.naturalWidth * r; drawH = imgEl.naturalHeight * r;
+        x = margin + (aW - drawW) / 2; y = margin + (aH - drawH) / 2;
+      }
+
+      var ext = images[i].name.split('.').pop().toUpperCase();
+      var imgFmt = (ext === 'JPG') ? 'JPEG' : (['PNG','JPEG','WEBP'].includes(ext) ? ext : 'JPEG');
+      doc.addImage(images[i].dataUrl, imgFmt, x, y, drawW, drawH, undefined, quality);
+    }
+
+    progressBar.style.width = '100%';
+
+    var filename = 'anh-sang-pdf-' + new Date().toISOString().slice(0,10) + '.pdf';
+    doc.save(filename);
+
+    setStatus('✓ Đã tạo PDF — ' + images.length + ' trang!', 'success');
+    showToast('✓ Tải xuống thành công!', 2800);
+
+  } catch (err) {
+    setStatus('Lỗi: ' + err.message, 'error');
+    showToast('Có lỗi xảy ra, thử lại nhé!');
+    console.error(err);
+  }
+
+  setTimeout(function() {
+    progressWrap.classList.remove('show');
+    progressBar.style.width = '0%';
+  }, 1000);
+
+  btnConvert.disabled = false;
+  btnConvert.innerHTML =
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>' +
+    '<polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 18 15 15"/>' +
+    '</svg> Tạo PDF &amp; Tải xuống';
+}
+
+/* ---- EVENTS ---- */
+dropZone.addEventListener('click', function() { fileInput.click(); });
+dropZone.addEventListener('dragover', function(e) { e.preventDefault(); dropZone.classList.add('over'); });
+dropZone.addEventListener('dragleave', function() { dropZone.classList.remove('over'); });
+dropZone.addEventListener('drop', function(e) {
+  e.preventDefault();
+  dropZone.classList.remove('over');
+  addFiles(e.dataTransfer.files);
+});
+fileInput.addEventListener('change', function(e) {
+  if (e.target.files.length) addFiles(e.target.files);
+  fileInput.value = '';
+});
+
+/* ---- PWA: SERVICE WORKER ---- */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function() {
+    navigator.serviceWorker.register('./sw.js')
+      .then(function(reg) {
+        reg.addEventListener('updatefound', function() {
+          newWorker = reg.installing;
+          if (newWorker) {
+            newWorker.addEventListener('statechange', function() {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                updateBanner.classList.add('show');
+              }
+            });
+          }
+        });
+      })
+      .catch(function(err) { console.log('SW error:', err); });
+
+    navigator.serviceWorker.addEventListener('controllerchange', function() {
+      window.location.reload();
+    });
+  });
+}
+
+function applyUpdate() {
+  if (newWorker) {
+    newWorker.postMessage({ type: 'SKIP_WAITING' });
+  }
+}
+</script>
+
+</body>
+</html>

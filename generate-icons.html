@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <title>Tạo Icons PWA</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 480px; margin: 40px auto; padding: 20px; background: #f5f5f3; color: #2c2c2a; }
+    h1 { font-size: 20px; margin-bottom: 6px; }
+    p  { font-size: 14px; color: #777; margin-bottom: 24px; line-height: 1.6; }
+    canvas { display: none; }
+    #preview { width: 100px; height: 100px; border-radius: 22px; display: block; margin: 0 auto 20px; border: 1px solid #ddd; }
+    button {
+      width: 100%; padding: 14px; background: #185FA5; color: #fff;
+      border: none; border-radius: 10px; font-size: 15px; font-weight: 600;
+      cursor: pointer; margin-top: 12px; font-family: inherit;
+    }
+    button:active { background: #0C447C; }
+    .info { background: #E6F1FB; border-radius: 10px; padding: 14px 16px; font-size: 13px; color: #0C447C; margin-top: 16px; line-height: 1.7; }
+    .done { color: #3B6D11; background: #EAF3DE; }
+    ul { margin: 8px 0 0 16px; }
+  </style>
+</head>
+<body>
+
+<h1>🎨 Tạo Icons PWA</h1>
+<p>Công cụ này tạo tự động tất cả các kích thước icon cần thiết cho app.<br>Mở file này trong trình duyệt, nhấn nút bên dưới, rồi lưu các file vào thư mục <code>icons/</code>.</p>
+
+<canvas id="c"></canvas>
+<canvas id="preview-canvas" width="100" height="100" id="preview"></canvas>
+
+<button onclick="generateAll()">⬇ Tạo &amp; Tải xuống tất cả icons</button>
+
+<div class="info" id="info">
+  Nhấn nút trên để tạo <strong>8 file icon PNG</strong> cho cả Android và iOS.<br>
+  Sau khi tải xong, chuyển toàn bộ vào thư mục <code>icons/</code> cạnh file <code>index.html</code>.
+</div>
+
+<script>
+var SIZES = [72, 96, 128, 144, 152, 192, 384, 512];
+
+function drawIcon(ctx, size) {
+  var r = size * 0.22; // border-radius tỷ lệ
+
+  // Background
+  ctx.fillStyle = '#185FA5';
+  roundRect(ctx, 0, 0, size, size, r);
+  ctx.fill();
+
+  // Hình trang giấy (PDF document icon)
+  var s = size / 512;
+  ctx.save();
+  ctx.scale(s, s);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 28;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.fillStyle = 'rgba(255,255,255,0.15)';
+
+  // Trang giấy
+  var pw = 200, ph = 260, px = 156, py = 126;
+  var pr = 16;
+  ctx.beginPath();
+  ctx.moveTo(px + pr, py);
+  ctx.lineTo(px + pw - 50, py);
+  ctx.lineTo(px + pw, py + 50);
+  ctx.lineTo(px + pw, py + ph);
+  ctx.quadraticCurveTo(px + pw, py + ph + pr, px + pw - pr, py + ph + pr);
+  ctx.lineTo(px + pr, py + ph + pr);
+  ctx.quadraticCurveTo(px, py + ph + pr, px, py + ph);
+  ctx.lineTo(px, py + pr);
+  ctx.quadraticCurveTo(px, py, px + pr, py);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Góc gấp
+  ctx.beginPath();
+  ctx.moveTo(px + pw - 50, py);
+  ctx.lineTo(px + pw - 50, py + 50);
+  ctx.lineTo(px + pw, py + 50);
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = 20;
+  ctx.stroke();
+
+  // Mũi tên xuống (tải xuống)
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 30;
+  ctx.beginPath();
+  ctx.moveTo(256, 220); ctx.lineTo(256, 330);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(196, 290); ctx.lineTo(256, 350); ctx.lineTo(316, 290);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+// Preview
+var pc = document.getElementById('preview-canvas');
+if (pc) {
+  var pctx = pc.getContext('2d');
+  drawIcon(pctx, 100);
+}
+
+function generateAll() {
+  var c = document.getElementById('c');
+  var generated = 0;
+
+  function next(i) {
+    if (i >= SIZES.length) {
+      document.getElementById('info').className = 'info done';
+      document.getElementById('info').innerHTML =
+        '✅ Đã tạo xong <strong>' + SIZES.length + ' icons</strong>! ' +
+        'Chuyển toàn bộ file vào thư mục <code>icons/</code>:<ul>' +
+        SIZES.map(function(s) { return '<li>icon-' + s + '.png</li>'; }).join('') + '</ul>';
+      return;
+    }
+    var size = SIZES[i];
+    c.width = size; c.height = size;
+    var ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, size, size);
+    drawIcon(ctx, size);
+
+    c.toBlob(function(blob) {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = 'icon-' + size + '.png';
+      a.click();
+      setTimeout(function() { URL.revokeObjectURL(url); }, 500);
+      setTimeout(function() { next(i + 1); }, 300);
+    }, 'image/png');
+  }
+
+  next(0);
+}
+</script>
+</body>
+</html>
